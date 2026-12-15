@@ -69,16 +69,68 @@ an_erlang_term_is_not_a_frame_test() ->
 
 %% A bare secret comparison would be replayable by anyone who watched one
 %% connect. Signing a nonce the gateway chose is not.
-the_tag_is_bound_to_the_nonce_test() ->
-    A = crypto:strong_rand_bytes(16),
-    B = crypto:strong_rand_bytes(16),
-    ?assertEqual(asobi_dgram_link:auth_tag(A, ?SECRET), asobi_dgram_link:auth_tag(A, ?SECRET)),
-    ?assertNotEqual(asobi_dgram_link:auth_tag(A, ?SECRET), asobi_dgram_link:auth_tag(B, ?SECRET)),
-    ?assertNotEqual(
-        asobi_dgram_link:auth_tag(A, ?SECRET), asobi_dgram_link:auth_tag(A, <<"another secret">>)
+the_answer_is_bound_to_the_nonce_test() ->
+    {ok, A} = answer(nonce(), ?SECRET),
+    {ok, B} = answer(nonce(), ?SECRET),
+    ?assertNotEqual(A, B).
+
+a_matching_answer_is_accepted_test() ->
+    Nonce = nonce(),
+    {ok, Answer} = answer(Nonce, ?SECRET),
+    ?assertEqual(
+        {ok, <<"framed">>},
+        asobi_dgram_link:check_answer(<<Answer/binary, "framed">>, Nonce, ?SECRET)
+    ).
+
+the_wrong_secret_is_refused_test() ->
+    Nonce = nonce(),
+    {ok, Answer} = answer(Nonce, <<"another secret">>),
+    ?assertEqual({error, bad_auth}, asobi_dgram_link:check_answer(Answer, Nonce, ?SECRET)).
+
+%% Engine and gateway images can carry different versions of this package. A
+%% skewed pair used to authenticate and then misread every frame; now each end
+%% refuses the other's version and names it.
+the_engine_refuses_a_gateway_on_another_version_test() ->
+    Other = asobi_dgram_link:version() + 1,
+    ?assertEqual(
+        {error, {version_mismatch, Other}},
+        asobi_dgram_link:answer(<<Other:16/little, (nonce())/binary>>, ?SECRET)
+    ).
+
+the_gateway_refuses_an_engine_on_another_version_test() ->
+    Nonce = nonce(),
+    Other = asobi_dgram_link:version() + 1,
+    {ok, <<_:16, Tag/binary>>} = answer(Nonce, ?SECRET),
+    ?assertEqual(
+        {error, {version_mismatch, Other}},
+        asobi_dgram_link:check_answer(<<Other:16/little, Tag/binary>>, Nonce, ?SECRET)
+    ).
+
+%% The version is signed with the nonce, so an answer cannot be relabelled to
+%% claim a version its sender does not speak.
+the_version_is_signed_test() ->
+    Nonce = nonce(),
+    V = asobi_dgram_link:version(),
+    Forged = crypto:mac(hmac, sha256, ?SECRET, Nonce),
+    ?assertEqual(
+        {error, bad_auth},
+        asobi_dgram_link:check_answer(<<V:16/little, Forged/binary>>, Nonce, ?SECRET)
+    ).
+
+a_short_greeting_or_answer_is_refused_test() ->
+    ?assertEqual({error, malformed}, asobi_dgram_link:answer(<<1:16/little, 0:64>>, ?SECRET)),
+    ?assertEqual(
+        {error, short_auth}, asobi_dgram_link:check_answer(<<1:16/little, 0:64>>, nonce(), ?SECRET)
     ).
 
 %% --- Helpers ---
+
+nonce() -> crypto:strong_rand_bytes(16).
+
+answer(Nonce, Secret) ->
+    Greeting = asobi_dgram_link:greeting(Nonce),
+    ?assertEqual(asobi_dgram_link:greeting_size(), byte_size(Greeting)),
+    asobi_dgram_link:answer(Greeting, Secret).
 
 roundtrip(Msg) ->
     <<Len:32/little, Payload/binary>> = asobi_dgram_link:encode(Msg),

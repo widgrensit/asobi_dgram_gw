@@ -48,10 +48,29 @@ The gateway listens, the engine dials. That way the gateway needs no knowledge o
 where the engine is, and a self-hoster's compose file has one address in it. The
 engine authenticates with a shared secret from config; the gateway never
 authenticates to the engine, because it never asks for anything.
+
+## Both ends say which protocol they speak
+
+    gateway -> engine   greeting    Version:16, Nonce:16 bytes
+    engine -> gateway   answer      Version:16, HMAC(Secret, Version, Nonce)
+
+The engine and the gateway run in separate images, and nothing else stops them
+carrying different versions of this package. Without a version in the exchange a
+skewed pair authenticated and then misread each other's frames, which showed up
+only as `link_error` telemetry. Each end now refuses the other's version unless
+it is its own, and says so in its log. The version is in the signed bytes, so a
+peer cannot claim one it did not sign.
+
+`version/0` changes whenever the byte layout of this module changes.
 """.
 
--export([encode/1, decode/1, auth_tag/2, max_frame/0]).
+-export([encode/1, decode/1, max_frame/0]).
+-export([version/0, greeting/1, greeting_size/0, answer/2, check_answer/3]).
 -export_type([message/0]).
+
+-define(VERSION, 1).
+-define(NONCE_BYTES, 16).
+-define(TAG_BYTES, 32).
 
 %% Bounded well below anything that could arrive: a register is a fixed handful
 %% of fields and an input is a game's own move payload. A larger frame is a bug
@@ -136,17 +155,58 @@ decode(<<4:8, Count:16/little, Rest/binary>>) ->
 decode(_) ->
     {error, malformed}.
 
--doc """
-The tag the engine presents on connect, and the gateway checks.
+-doc "The link protocol this end speaks. Bumped with every byte-layout change.".
+-spec version() -> pos_integer().
+version() -> ?VERSION.
 
-A nonce the gateway chose, signed with the shared secret. A bare secret comparison
-would be replayable by anyone who saw one connect; this is not, and it costs one
-round trip on a link that opens once.
+-doc """
+What the gateway sends first: its version and a nonce it chose.
+
+The engine signs the nonce, so a tag seen on one connect cannot be replayed on
+the next.
 """.
--spec auth_tag(binary(), binary()) -> binary().
-auth_tag(Nonce, Secret) ->
-    <<Tag:32/binary>> = crypto:mac(hmac, sha256, Secret, Nonce),
-    Tag.
+-spec greeting(<<_:128>>) -> binary().
+greeting(<<_:?NONCE_BYTES/binary>> = Nonce) ->
+    <<?VERSION:16/little, Nonce/binary>>.
+
+-doc "The bytes the engine reads before it answers.".
+-spec greeting_size() -> pos_integer().
+greeting_size() -> 2 + ?NONCE_BYTES.
+
+-doc """
+The engine's answer to a greeting, or why it will not give one.
+
+A gateway on another version is refused before anything is signed: the two would
+authenticate and then misread every frame.
+""".
+-spec answer(binary(), binary()) ->
+    {ok, binary()} | {error, {version_mismatch, non_neg_integer()} | malformed}.
+answer(<<?VERSION:16/little, Nonce:?NONCE_BYTES/binary>>, Secret) ->
+    {ok, <<?VERSION:16/little, (tag(Nonce, Secret))/binary>>};
+answer(<<Theirs:16/little, _:?NONCE_BYTES/binary>>, _Secret) ->
+    {error, {version_mismatch, Theirs}};
+answer(_, _Secret) ->
+    {error, malformed}.
+
+-doc """
+Checks the engine's answer to the nonce this gateway sent.
+
+Returns whatever followed the answer in the same read, which is already framed
+traffic. The answer must arrive whole: a peer that sends less is not the peer
+this link is for.
+""".
+-spec check_answer(binary(), binary(), binary()) ->
+    {ok, binary()}
+    | {error, {version_mismatch, non_neg_integer()} | bad_auth | short_auth}.
+check_answer(<<?VERSION:16/little, Tag:?TAG_BYTES/binary, Rest/binary>>, Nonce, Secret) ->
+    case crypto:hash_equals(tag(Nonce, Secret), Tag) of
+        true -> {ok, Rest};
+        false -> {error, bad_auth}
+    end;
+check_answer(<<Theirs:16/little, _:?TAG_BYTES/binary, _/binary>>, _Nonce, _Secret) ->
+    {error, {version_mismatch, Theirs}};
+check_answer(_, _Nonce, _Secret) ->
+    {error, short_auth}.
 
 -doc "The largest frame either end will read.".
 -spec max_frame() -> pos_integer().
@@ -155,3 +215,10 @@ max_frame() -> ?MAX_FRAME.
 %% --- Internal ---
 
 frame(Payload) -> <<(byte_size(Payload)):32/little, Payload/binary>>.
+
+%% The version is signed with the nonce, so an answer cannot be relabelled.
+tag(Nonce, Secret) ->
+    <<Tag:?TAG_BYTES/binary>> = crypto:mac(
+        hmac, sha256, Secret, <<?VERSION:16/little, Nonce/binary>>
+    ),
+    Tag.

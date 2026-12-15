@@ -31,6 +31,8 @@ binding carries one.
 
 -behaviour(gen_server).
 
+-include_lib("kernel/include/logger.hrl").
+
 -export([start_link/0, connected/0, send/1]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
 
@@ -189,7 +191,7 @@ greet(Socket, #{pending := Pending} = State) when map_size(Pending) >= ?MAX_PEND
     State;
 greet(Socket, #{pending := Pending} = State) ->
     Nonce = crypto:strong_rand_bytes(?NONCE_BYTES),
-    case gen_tcp:send(Socket, Nonce) of
+    case gen_tcp:send(Socket, asobi_dgram_link:greeting(Nonce)) of
         ok ->
             ok = inet:setopts(Socket, [{active, once}]),
             _ = erlang:send_after(?AUTH_TIMEOUT_MS, self(), {auth_deadline, Socket}),
@@ -200,32 +202,37 @@ greet(Socket, #{pending := Pending} = State) ->
             State
     end.
 
-%% The tag is the only thing a pending connection may send, and it must arrive
-%% whole. Anything else closes it: a peer that starts framing before proving
-%% itself is not the peer this link is for.
+%% The answer is the only thing a pending connection may send, and it must
+%% arrive whole. Anything else closes it: a peer that starts framing before
+%% proving itself is not the peer this link is for.
 authenticate(Socket, Data, #{pending := Pending, peer := Old} = State) ->
     Nonce = maps:get(Socket, Pending),
-    case Data of
-        <<Tag:32/binary, Rest/binary>> ->
-            case crypto:hash_equals(asobi_dgram_link:auth_tag(Nonce, secret()), Tag) of
-                true ->
-                    %% Displaces whoever held the link, which is what makes an
-                    %% engine restart behind a stale socket recover on its own.
-                    _ = close(Old),
-                    asobi_dgram_telemetry:link_up(),
-                    ok = inet:setopts(Socket, [{active, once}]),
-                    consume(Rest, State#{
-                        peer => Socket, buffer => <<>>, pending => maps:remove(Socket, Pending)
-                    });
-                false ->
-                    asobi_dgram_telemetry:link_error(bad_auth),
-                    _ = close(Socket),
-                    State#{pending => maps:remove(Socket, Pending)}
-            end;
-        _ ->
-            asobi_dgram_telemetry:link_error(short_auth),
+    Settled = State#{pending => maps:remove(Socket, Pending)},
+    case asobi_dgram_link:check_answer(Data, Nonce, secret()) of
+        {ok, Rest} ->
+            %% Displaces whoever held the link, which is what makes an engine
+            %% restart behind a stale socket recover on its own.
+            _ = close(Old),
+            asobi_dgram_telemetry:link_up(),
+            ok = inet:setopts(Socket, [{active, once}]),
+            consume(Rest, Settled#{peer => Socket, buffer => <<>>});
+        {error, {version_mismatch, Theirs}} ->
+            %% Logged as well as counted: the gateway release attaches no
+            %% telemetry handler, and an engine on another version retries
+            %% forever without either side otherwise saying why.
+            ?LOG_ERROR(#{
+                msg => ~"dgram_link_version_mismatch",
+                engine_version => Theirs,
+                gateway_version => asobi_dgram_link:version(),
+                detail => ~"the engine and gateway images must run the same asobi_dgram_gw version"
+            }),
+            asobi_dgram_telemetry:link_error(version_mismatch),
             _ = close(Socket),
-            State#{pending => maps:remove(Socket, Pending)}
+            Settled;
+        {error, Reason} ->
+            asobi_dgram_telemetry:link_error(Reason),
+            _ = close(Socket),
+            Settled
     end.
 
 consume(Buffer, #{peer := Peer} = State) ->

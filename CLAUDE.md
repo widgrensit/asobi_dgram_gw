@@ -23,3 +23,11 @@ asobi package named an application it could not install.
 - Never edit the `vsn` in `src/asobi_dgram_gw.app.src`; it comes from the tag.
 - A change to the shared codec (`asobi_dgram`, `asobi_dgram_link`) is a wire
   change: release it here, then bump asobi to the new version.
+- Any change to the byte layout of `asobi_dgram` or `asobi_dgram_link` is a
+  breaking (`!`) release. asobi asks for `~> 0.x`, which admits every feat and
+  fix release, and the link carries no protocol version, so a skewed pair fails
+  only as `link_error` telemetry.
+- The engine image and the gateway image must run the same `asobi_dgram_gw`
+  version.
+- The dependency boundary is tested in `asobi_dgram_gw_tests`
+  (`gateway_application_is_minimal`). Widening it is a design change, not a fix.

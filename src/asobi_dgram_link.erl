@@ -61,7 +61,9 @@ only as `link_error` telemetry. Each end now refuses the other's version unless
 it is its own, and says so in its log. The version is in the signed bytes, so a
 peer cannot claim one it did not sign.
 
-`version/0` changes whenever the byte layout of this module changes.
+`version/0` changes whenever the byte layout of this module or of `asobi_dgram`
+changes. Both cross between the two images: the engine encodes the pose bodies
+the gateway frames and sends, so a skew in either is a skewed pair.
 """.
 
 -export([encode/1, decode/1, max_frame/0]).
@@ -155,7 +157,7 @@ decode(<<4:8, Count:16/little, Rest/binary>>) ->
 decode(_) ->
     {error, malformed}.
 
--doc "The link protocol this end speaks. Bumped with every byte-layout change.".
+-doc "The protocol this end speaks. Bumped with every byte-layout change to the link or `asobi_dgram`.".
 -spec version() -> pos_integer().
 version() -> ?VERSION.
 

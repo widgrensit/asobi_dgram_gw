@@ -24,8 +24,7 @@ asobi package named an application it could not install.
 - A change to the shared codec (`asobi_dgram`, `asobi_dgram_link`) is a wire
   change: release it here, then bump asobi to the new version.
 - Any change to the byte layout of `asobi_dgram` or `asobi_dgram_link` is a
-  breaking (`!`) release, and a change to `asobi_dgram_link`'s layout also bumps
-  `asobi_dgram_link:version/0`. Both ends refuse a peer on another version and
+  breaking (`!`) release, and also bumps `asobi_dgram_link:version/0`. Both ends refuse a peer on another version and
   log `dgram_link_version_mismatch`.
 - The engine image and the gateway image must run the same `asobi_dgram_gw`
   version.

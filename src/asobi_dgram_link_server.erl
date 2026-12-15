@@ -31,11 +31,17 @@ binding carries one.
 
 -behaviour(gen_server).
 
+-include_lib("kernel/include/logger.hrl").
+
 -export([start_link/0, connected/0, send/1]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
 
 -define(NONCE_BYTES, 16).
 -define(AUTH_TIMEOUT_MS, 5_000).
+
+%% An engine on another version reconnects every two seconds, forever. One line a
+%% minute says so without burying everything else.
+-define(MISMATCH_LOG_INTERVAL_MS, 60_000).
 
 %% Bounded: loopback-only makes a flood unlikely rather than impossible, and an
 %% unbounded map of half-authenticated sockets is a leak either way.
@@ -47,7 +53,8 @@ binding carries one.
     peer := gen_tcp:socket() | undefined,
     buffer := binary(),
     %% Accepted but not yet authenticated: socket -> the nonce it was given.
-    pending := #{gen_tcp:socket() => binary()}
+    pending := #{gen_tcp:socket() => binary()},
+    mismatch_logged_at := integer() | undefined
 }.
 
 -spec start_link() -> gen_server:start_ret().
@@ -100,7 +107,13 @@ init([]) ->
     case gen_tcp:listen(Port, Opts) of
         {ok, Listen} ->
             self() ! accept,
-            {ok, #{listen => Listen, peer => undefined, buffer => <<>>, pending => #{}}};
+            {ok, #{
+                listen => Listen,
+                peer => undefined,
+                buffer => <<>>,
+                pending => #{},
+                mismatch_logged_at => undefined
+            }};
         {error, Reason} ->
             {stop, {link_listen_failed, Reason}}
     end.
@@ -189,7 +202,7 @@ greet(Socket, #{pending := Pending} = State) when map_size(Pending) >= ?MAX_PEND
     State;
 greet(Socket, #{pending := Pending} = State) ->
     Nonce = crypto:strong_rand_bytes(?NONCE_BYTES),
-    case gen_tcp:send(Socket, Nonce) of
+    case gen_tcp:send(Socket, asobi_dgram_link:greeting(Nonce)) of
         ok ->
             ok = inet:setopts(Socket, [{active, once}]),
             _ = erlang:send_after(?AUTH_TIMEOUT_MS, self(), {auth_deadline, Socket}),
@@ -200,32 +213,47 @@ greet(Socket, #{pending := Pending} = State) ->
             State
     end.
 
-%% The tag is the only thing a pending connection may send, and it must arrive
-%% whole. Anything else closes it: a peer that starts framing before proving
-%% itself is not the peer this link is for.
+%% The answer is the only thing a pending connection may send, and it must
+%% arrive whole. Anything else closes it: a peer that starts framing before
+%% proving itself is not the peer this link is for.
 authenticate(Socket, Data, #{pending := Pending, peer := Old} = State) ->
     Nonce = maps:get(Socket, Pending),
-    case Data of
-        <<Tag:32/binary, Rest/binary>> ->
-            case crypto:hash_equals(asobi_dgram_link:auth_tag(Nonce, secret()), Tag) of
-                true ->
-                    %% Displaces whoever held the link, which is what makes an
-                    %% engine restart behind a stale socket recover on its own.
-                    _ = close(Old),
-                    asobi_dgram_telemetry:link_up(),
-                    ok = inet:setopts(Socket, [{active, once}]),
-                    consume(Rest, State#{
-                        peer => Socket, buffer => <<>>, pending => maps:remove(Socket, Pending)
-                    });
-                false ->
-                    asobi_dgram_telemetry:link_error(bad_auth),
-                    _ = close(Socket),
-                    State#{pending => maps:remove(Socket, Pending)}
-            end;
-        _ ->
-            asobi_dgram_telemetry:link_error(short_auth),
+    Settled = State#{pending => maps:remove(Socket, Pending)},
+    case asobi_dgram_link:check_answer(Data, Nonce, secret()) of
+        {ok, Rest} ->
+            %% Displaces whoever held the link, which is what makes an engine
+            %% restart behind a stale socket recover on its own.
+            _ = close(Old),
+            asobi_dgram_telemetry:link_up(),
+            ok = inet:setopts(Socket, [{active, once}]),
+            consume(Rest, Settled#{peer => Socket, buffer => <<>>});
+        {error, {version_mismatch, Theirs}} ->
+            asobi_dgram_telemetry:link_error(version_mismatch),
             _ = close(Socket),
-            State#{pending => maps:remove(Socket, Pending)}
+            log_mismatch(Theirs, Settled);
+        {error, Reason} ->
+            asobi_dgram_telemetry:link_error(Reason),
+            _ = close(Socket),
+            Settled
+    end.
+
+%% Logged as well as counted: the gateway release attaches no telemetry handler,
+%% and without this only the engine's log would say why the link stays down.
+%% Monotonic time, and `undefined` rather than 0, because monotonic time can
+%% start negative.
+log_mismatch(Theirs, #{mismatch_logged_at := At} = State) ->
+    Now = erlang:monotonic_time(millisecond),
+    case At =:= undefined orelse Now - At >= ?MISMATCH_LOG_INTERVAL_MS of
+        true ->
+            ?LOG_ERROR(#{
+                msg => ~"dgram_link_version_mismatch",
+                engine_version => Theirs,
+                gateway_version => asobi_dgram_link:version(),
+                detail => ~"the engine and gateway images must run the same asobi_dgram_gw version"
+            }),
+            State#{mismatch_logged_at => Now};
+        false ->
+            State
     end.
 
 consume(Buffer, #{peer := Peer} = State) ->

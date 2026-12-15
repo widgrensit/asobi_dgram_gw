@@ -15,11 +15,15 @@ You do not normally add this package yourself. asobi depends on it, and the
 gateway release and container image are built from the asobi repository.
 
 ```erlang
-{deps, [{asobi_dgram_gw, "~> 0.1"}]}.
+{deps, [{asobi_dgram_gw, "~> 1.0"}]}.
 ```
 
-Configuration is read from the `asobi` application environment and from
-`ASOBI_*` variables, so one configuration serves both roles. See
+Configuration is read from the `asobi` application environment, so one
+configuration serves both roles. This package folds in the variables the gateway
+reads (`ASOBI_ROLE`, `ASOBI_DGRAM_PORT`, `ASOBI_DGRAM_LINK_PORT`,
+`ASOBI_DGRAM_SHARDS`, `ASOBI_DGRAM_LINK_SECRET[_FILE]`); asobi folds in the
+engine's. The engine and the gateway check each other's link protocol version
+when they connect and refuse a mismatch. See
 [the datagram plane guide](https://github.com/widgrensit/asobi/blob/main/guides/datagram-plane.md).
 
 ## Development

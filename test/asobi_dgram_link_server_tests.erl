@@ -10,7 +10,8 @@ server_test_() ->
     {foreach, fun setup/0, fun cleanup/1, [
         {"the greeting names the protocol version", fun greeting_names_the_version/0},
         {"an engine on this version attaches", fun current_engine_attaches/0},
-        {"an engine on another version is refused", fun other_version_is_refused/0}
+        {"an engine on another version is refused", fun other_version_is_refused/0},
+        {"the wrong secret is refused", fun wrong_secret_is_refused/0}
     ]}.
 
 setup() ->
@@ -35,16 +36,25 @@ greeting_names_the_version() ->
 
 current_engine_attaches() ->
     {Socket, Greeting} = connect(),
-    {ok, Answer} = asobi_dgram_link:answer(Greeting, ?SECRET),
+    {ok, Answer, _} = asobi_dgram_link:answer(Greeting, ?SECRET),
     ok = gen_tcp:send(Socket, Answer),
     ?assert(eventually(fun asobi_dgram_link_server:connected/0)),
     gen_tcp:close(Socket).
 
+%% What an engine on the next version sends: its own version, signed with the
+%% secret both ends hold.
 other_version_is_refused() ->
-    {Socket, Greeting} = connect(),
-    {ok, <<_:16, Tag/binary>>} = asobi_dgram_link:answer(Greeting, ?SECRET),
+    {Socket, <<_:16, Nonce/binary>>} = connect(),
     Other = asobi_dgram_link:version() + 1,
+    Tag = crypto:mac(hmac, sha256, ?SECRET, <<Other:16/little, Nonce/binary>>),
     ok = gen_tcp:send(Socket, <<Other:16/little, Tag/binary>>),
+    ?assertEqual({error, closed}, gen_tcp:recv(Socket, 0, 2000)),
+    ?assertNot(asobi_dgram_link_server:connected()).
+
+wrong_secret_is_refused() ->
+    {Socket, Greeting} = connect(),
+    {ok, Answer, _} = asobi_dgram_link:answer(Greeting, <<"the wrong secret">>),
+    ok = gen_tcp:send(Socket, Answer),
     ?assertEqual({error, closed}, gen_tcp:recv(Socket, 0, 2000)),
     ?assertNot(asobi_dgram_link_server:connected()).
 

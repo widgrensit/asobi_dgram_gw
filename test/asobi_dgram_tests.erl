@@ -257,3 +257,29 @@ downlink(Opcode, Body) ->
 flip(Bin, Index, Byte) ->
     <<Head:Index/binary, _:8, Tail/binary>> = Bin,
     <<Head/binary, Byte:8, Tail/binary>>.
+
+%% --- Golden bytes ---
+%%
+%% If one of these fails, the datagram layout changed. The engine encodes pose
+%% bodies that the gateway frames and sends, so that is a breaking (`!`) release
+%% AND a bump of asobi_dgram_link:version/0, or a skewed engine and gateway will
+%% disagree about every packet. Update the bytes only together with both.
+
+datagram_layout_is_unchanged_test() ->
+    ?assertEqual(
+        <<165, 1, 8, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 109, 118, 85,
+            65, 170, 8, 131, 43, 54, 7, 196, 46, 65, 64, 72, 161, 58, 244>>,
+        asobi_dgram:encode_uplink(
+            #{opcode => input, conn_id => 7, cseq => 9, body => <<"mv">>}, <<0:256>>, 0
+        )
+    ),
+    ?assertEqual(
+        <<165, 1, 7, 0, 7, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0>>,
+        asobi_dgram:prefix(#{opcode => pose, conn_id => 7, path_tag => 5})
+    ),
+    ?assertEqual(
+        [<<42, 0, 0, 0, 7, 0, 0, 0, 3, 0, 254, 255, 3, 1, 9, 0, 1, 0, 2, 3, 10, 0, 236, 255>>],
+        asobi_dgram:pack_pose(42, 7, {3, -2}, 2#0011, 9, [
+            #{slot => 1, gen => 2, rmask => 2#0011, values => [10, -20]}
+        ])
+    ).

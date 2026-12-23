@@ -116,14 +116,7 @@ rebinds_are_bounded_then_the_connection_is_torn_down_test() ->
 %% change, and must not spend the budget - otherwise a quiet client on a stable
 %% path tears itself down.
 refreshing_from_the_same_handle_is_not_a_rebind_test() ->
-    T = lists:foldl(
-        fun(N, Acc) ->
-            {ok, _, Next} = asobi_dgram_binding:hello(?CONN, N, ?A, N * 100, ?OTHER, Acc),
-            Next
-        end,
-        bound(),
-        lists:seq(10, 20)
-    ),
+    T = refresh(lists:seq(10, 20), bound()),
     {ok, Binding} = asobi_dgram_binding:lookup(?CONN, T),
     ?assertEqual([], maps:get(rebinds, Binding)).
 
@@ -195,3 +188,9 @@ bound() ->
     {ok, ?CHALLENGE, T1} = asobi_dgram_binding:hello(?CONN, 1, ?A, 0, ?CHALLENGE, minted()),
     {ok, T2} = asobi_dgram_binding:confirm(?CONN, 2, ?A, ?CHALLENGE, T1),
     T2.
+
+refresh([], T) ->
+    T;
+refresh([N | Rest], T) ->
+    {ok, _, Next} = asobi_dgram_binding:hello(?CONN, N, ?A, N * 100, ?OTHER, T),
+    refresh(Rest, Next).

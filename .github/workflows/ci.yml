@@ -6,7 +6,6 @@ on:
     paths-ignore: ['**.md', 'LICENSE']
   pull_request:
     branches: [main]
-    paths-ignore: ['**.md', 'LICENSE']
   workflow_dispatch:
 
 concurrency:
@@ -15,21 +14,19 @@ concurrency:
 
 jobs:
   ci:
-    uses: Taure/erlang-ci/.github/workflows/ci.yml@v2.5.1
+    uses: Taure/erlang-ci/.github/workflows/ci.yml@v2.13.3
     permissions:
       contents: write
       pull-requests: write
     with:
       version-file: '.tool-versions'
-      otp-matrix: '["29.0.2"]'
+      otp-matrix: '["29.2.1"]'
       enable-audit: false
       enable-coverage: true
       enable-ex-doc: true
       enable-elp-lint: true
       enable-elp-eqwalize: true
-      # The four eqwalizer errors came with the code from asobi, which gates on
-      # the diff for the same reason. A PR touching one of those modules cleans it.
-      elp-eqwalize-scope: 'diff'
+      elp-eqwalize-scope: 'all'
       # Off for the reason asobi gives: rebar3_sbom crashes on `{vsn, git}`, the
       # atom, in the .app.src.
       enable-sbom: false

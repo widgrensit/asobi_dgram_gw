@@ -52,6 +52,7 @@ signed token and the reason the whole plane is a table.
 
 -type state() :: #{table := asobi_dgram_binding:table()}.
 
+-doc "Starts the binding table owner, registered as `asobi_dgram_table`.".
 -spec start_link() -> gen_server:start_ret().
 start_link() ->
     gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
@@ -125,11 +126,13 @@ sendable(ConnId) ->
 
 %% --- gen_server ---
 
+-doc false.
 -spec init([]) -> {ok, state()}.
 init([]) ->
     _ = erlang:send_after(?SWEEP_INTERVAL_MS, self(), sweep),
     {ok, #{table => asobi_dgram_binding:new()}}.
 
+-doc false.
 -spec handle_call(request(), gen_server:from(), state()) -> {reply, term(), state()}.
 handle_call({register, Binding}, _From, #{table := T} = State) ->
     case asobi_dgram_binding:register(Binding, T) of
@@ -165,9 +168,11 @@ handle_call({sendable, ConnId}, _From, #{table := T} = State) ->
 handle_call(_Request, _From, State) ->
     {reply, {error, unknown_call}, State}.
 
+-doc false.
 -spec handle_cast(term(), state()) -> {noreply, state()}.
 handle_cast(_Msg, State) -> {noreply, State}.
 
+-doc false.
 -spec handle_info(term(), state()) -> {noreply, state()}.
 handle_info(sweep, #{table := T} = State) ->
     _ = erlang:send_after(?SWEEP_INTERVAL_MS, self(), sweep),

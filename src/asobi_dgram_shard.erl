@@ -37,6 +37,7 @@ the cap is what turns "responsive unless attacked" into "responsive".
 
 -type state() :: #{socket := socket:socket(), index := non_neg_integer()}.
 
+-doc "Starts shard `Index`, opening its own `SO_REUSEPORT` socket on `Port`. Unregistered.".
 -spec start_link(non_neg_integer(), inet:port_number()) -> gen_server:start_ret().
 start_link(Index, Port) ->
     gen_server:start_link(?MODULE, {Index, Port}, []).
@@ -58,6 +59,7 @@ the type, it stays a `socket:socket()` the whole way.
 lend_to(Shard, To) ->
     gen_server:cast(Shard, {lend_to, To}).
 
+-doc false.
 -spec init({non_neg_integer(), inet:port_number()}) ->
     {ok, state(), {continue, recv}} | {stop, term()}.
 init({Index, Port}) ->
@@ -69,9 +71,11 @@ init({Index, Port}) ->
             {stop, {socket_open_failed, Reason}}
     end.
 
+-doc false.
 -spec handle_call(term(), gen_server:from(), state()) -> {reply, term(), state()}.
 handle_call(_Request, _From, State) -> {reply, {error, unknown_call}, State}.
 
+-doc false.
 -spec handle_cast(term(), state()) -> {noreply, state()}.
 handle_cast(drain, State) ->
     drain(State);
@@ -81,6 +85,7 @@ handle_cast({lend_to, To}, #{socket := Socket} = State) when is_pid(To) ->
 handle_cast(_Msg, State) ->
     {noreply, State}.
 
+-doc false.
 -spec handle_continue(recv, state()) -> {noreply, state()} | {stop, term(), state()}.
 handle_continue(recv, #{socket := Socket} = State) ->
     %% Offered before the first datagram can need answering, so the reply path is
@@ -89,6 +94,7 @@ handle_continue(recv, #{socket := Socket} = State) ->
     asobi_dgram_sender:lend(Socket),
     drain(State).
 
+-doc false.
 -spec handle_info(term(), state()) -> {noreply, state()} | {stop, term(), state()}.
 %% The socket is ready again. Nothing in the message is needed beyond the fact
 %% that it arrived, and matching the socket keeps a stale select from a previous
@@ -101,6 +107,7 @@ handle_info({'$socket', Socket, abort, {_Ref, Reason}}, #{socket := Socket} = St
 handle_info(_Info, State) ->
     {noreply, State}.
 
+-doc false.
 -spec terminate(term(), state()) -> ok.
 terminate(_Reason, #{socket := Socket}) ->
     _ = socket:close(Socket),

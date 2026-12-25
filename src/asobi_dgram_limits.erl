@@ -125,7 +125,14 @@ allow_input(ConnId) -> allow(asobi_dgram_input_limiter, key(ConnId)).
 -spec allow_unknown() -> boolean().
 allow_unknown() -> allow(asobi_dgram_unknown_conn_limiter, ~"global").
 
--doc "Maps a tier to its registered limiter name.".
+-doc """
+Maps a tier to its registered limiter name.
+
+```erlang
+1> asobi_dgram_limits:limiter_name(dgram_input).
+asobi_dgram_input_limiter
+```
+""".
 -spec limiter_name(atom()) -> atom().
 limiter_name(dgram_ingress_global) -> asobi_dgram_ingress_global_limiter;
 limiter_name(dgram_unknown_conn) -> asobi_dgram_unknown_conn_limiter;

@@ -87,6 +87,7 @@ misread.
 %% or an attempt, and either way it is refused before allocation.
 -define(MAX_FRAME, 65_535).
 
+-doc "One of the four link messages: `register`, `unregister` and `pose` from the engine, `input` from the gateway.".
 -type message() ::
     {register, #{
         conn_id := non_neg_integer(),
@@ -107,6 +108,11 @@ work, and it would also mean a decoder calling `binary_to_term/1` on bytes from 
 socket - which is the single most exploitable thing an Erlang program can do, and
 would be exploitable from the gateway inward exactly when the gateway is the
 process most likely to be compromised.
+
+```erlang
+1> asobi_dgram_link:encode({unregister, 7}).
+<<5,0,0,0,2,7,0,0,0>>
+```
 """.
 -spec encode(message()) -> binary().
 encode(
@@ -136,6 +142,13 @@ Decodes one complete frame's payload, without its length prefix.
 Total: anything it does not recognise is `{error, malformed}` rather than a
 raise. The gateway is the untrusted end of this link, so the engine's decoder is
 a trust boundary even though both ends are ours.
+
+```erlang
+1> asobi_dgram_link:decode(<<2, 7:32/little>>).
+{ok,{unregister,7}}
+2> asobi_dgram_link:decode(<<"junk">>).
+{error,malformed}
+```
 """.
 -spec decode(binary()) -> {ok, message()} | {error, atom()}.
 decode(
@@ -179,7 +192,14 @@ the next.
 greeting(<<_:?NONCE_BYTES/binary>> = Nonce) ->
     <<?VERSION:16/little, Nonce/binary>>.
 
--doc "The bytes the engine reads before it answers. Fixed for every version.".
+-doc """
+The bytes the engine reads before it answers. Fixed for every version.
+
+```erlang
+1> asobi_dgram_link:greeting_size().
+18
+```
+""".
 -spec greeting_size() -> pos_integer().
 greeting_size() -> 2 + ?NONCE_BYTES.
 
@@ -217,7 +237,14 @@ check_answer(<<Theirs:16/little, Tag:?TAG_BYTES/binary, Rest/binary>>, Nonce, Se
 check_answer(_, _Nonce, _Secret) ->
     {error, short_auth}.
 
--doc "The largest frame either end will read.".
+-doc """
+The largest frame either end will read.
+
+```erlang
+1> asobi_dgram_link:max_frame().
+65535
+```
+""".
 -spec max_frame() -> pos_integer().
 max_frame() -> ?MAX_FRAME.
 

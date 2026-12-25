@@ -74,6 +74,7 @@ transport chosen for having none.
 -export([start_link/0, send/3, send_one/3, lend/1, lend/2]).
 -export([init/1, handle_call/3, handle_cast/2, terminate/2]).
 
+-doc "One subscriber: `{ConnId, PathTag, Handle}`.".
 -type target() :: {non_neg_integer(), non_neg_integer(), asobi_dgram_binding:handle()}.
 
 -type cast() ::
@@ -83,6 +84,7 @@ transport chosen for having none.
 
 -type state() :: #{socket := socket:socket() | undefined}.
 
+-doc "Starts the sender, registered as `asobi_dgram_sender`. It opens no socket of its own.".
 -spec start_link() -> gen_server:start_ret().
 start_link() ->
     gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
@@ -115,6 +117,7 @@ lend(Sender, Socket) ->
 
 %% --- gen_server ---
 
+-doc false.
 -spec init([]) -> {ok, state()}.
 init([]) ->
     %% Nothing is opened here, and nothing may be asked for here either: the
@@ -122,6 +125,7 @@ init([]) ->
     %% offer as they start, and a sender that restarted asks on its first send.
     {ok, #{socket => undefined}}.
 
+-doc false.
 -spec handle_call(term(), gen_server:from(), state()) -> {reply, term(), state()}.
 handle_call(_Request, _From, State) -> {reply, {error, unknown_call}, State}.
 
@@ -129,6 +133,7 @@ handle_call(_Request, _From, State) -> {reply, {error, unknown_call}, State}.
 %% it is what makes the lent socket arrive as a `socket:socket()` instead of a
 %% `term()` nothing has checked. A socket cannot be narrowed back out of a
 %% `gen_server:call` reply, so pushing it in is the only typed direction.
+-doc false.
 -spec handle_cast(cast(), state()) -> {noreply, state()}.
 handle_cast({fanout, Opcode, SharedBody, Targets}, State) ->
     {noreply,
@@ -143,6 +148,7 @@ handle_cast({lend, Socket}, #{socket := undefined} = State) ->
 handle_cast({lend, _Socket}, State) ->
     {noreply, State}.
 
+-doc false.
 -spec terminate(term(), state()) -> ok.
 terminate(_Reason, _State) ->
     %% The socket belongs to a receiver, which closes it with itself. Closing a

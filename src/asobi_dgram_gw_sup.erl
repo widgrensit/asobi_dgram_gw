@@ -87,10 +87,12 @@ port(Key, Map, Fallback) ->
 shards(#{shards := N}) when is_integer(N), N > 0, N =< 64 -> N;
 shards(_) -> min(erlang:system_info(schedulers_online), 8).
 
+-doc "Starts the gateway supervisor, registered as `asobi_dgram_gw_sup`.".
 -spec start_link() -> supervisor:startlink_ret().
 start_link() ->
     supervisor:start_link({local, ?MODULE}, ?MODULE, []).
 
+-doc false.
 -spec init([]) -> {ok, {supervisor:sup_flags(), [supervisor:child_spec()]}}.
 init([]) ->
     SupFlags = #{strategy => one_for_one, intensity => 10, period => 60},

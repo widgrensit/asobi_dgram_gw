@@ -35,9 +35,11 @@ amplifier and would also tell a prober exactly which of the seven gates it hit.
 -export([handle/3]).
 -export_type([outcome/0]).
 
-%% What the socket process should do with the result. `drop` is silent by
-%% construction: there is no reason field on it, because nothing is ever sent
-%% back to explain a rejection.
+-doc """
+What the socket process should do with the result. `drop` is silent by
+construction: there is no reason field on it, because nothing is ever sent back
+to explain a rejection.
+""".
 -type outcome() ::
     drop
     | {reply, binary()}

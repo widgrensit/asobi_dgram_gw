@@ -14,6 +14,7 @@ design is worth having.
 -export([start_link/0, lend_to/1]).
 -export([init/1]).
 
+-doc "Starts the receiver supervisor, registered as `asobi_dgram_rx_sup`.".
 -spec start_link() -> supervisor:startlink_ret().
 start_link() ->
     supervisor:start_link({local, ?MODULE}, ?MODULE, []).
@@ -50,6 +51,7 @@ lend_to(To) ->
         exit:_ -> ok
     end.
 
+-doc false.
 -spec init([]) -> {ok, {supervisor:sup_flags(), [supervisor:child_spec()]}}.
 init([]) ->
     #{port := Port, shards := Shards} = asobi_dgram_gw_sup:config(),

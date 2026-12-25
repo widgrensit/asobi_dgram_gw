@@ -102,15 +102,18 @@ delivery to the victim's current handle, and with all three can make one client'
 -define(POSE_HEADER_BYTES, 16).
 -define(RECORD_HEADER_BYTES, 4).
 
+-doc "A frame type: the six control frames, then `pose` (down) and `input` (up).".
 -type opcode() ::
     hello | hello_ok | hello_confirm | bye | ping | pong | pose | input.
 
+-doc "The 16-byte prefix every datagram starts with, as `peek/1` returns it.".
 -type prefix() :: #{
     opcode := opcode(),
     conn_id := non_neg_integer(),
     path_tag := non_neg_integer()
 }.
 
+-doc "A decoded uplink datagram: the prefix fields that matter, `cseq` and the body.".
 -type uplink() :: #{
     opcode := opcode(),
     conn_id := non_neg_integer(),
@@ -118,6 +121,7 @@ delivery to the victim's current handle, and with all three can make one client'
     body := binary()
 }.
 
+-doc "One pose record: `slot`, `gen`, the `rmask` of fields present, and their values.".
 -type pose_record() :: #{
     slot := 0..65535,
     gen := 0..255,
@@ -125,6 +129,7 @@ delivery to the victim's current handle, and with all three can make one client'
     values := [integer()]
 }.
 
+-doc "A downlink datagram: the prefix fields and the body. No MAC.".
 -type downlink() :: #{
     opcode := opcode(),
     conn_id := non_neg_integer(),
@@ -132,7 +137,14 @@ delivery to the victim's current handle, and with all three can make one client'
     body := binary()
 }.
 
--doc "The 1100-byte datagram budget. There is no fragmentation on this plane.".
+-doc """
+The 1100-byte datagram budget. There is no fragmentation on this plane.
+
+```erlang
+1> asobi_dgram:max_datagram().
+1100
+```
+""".
 -spec max_datagram() -> pos_integer().
 max_datagram() -> ?MAX_DATAGRAM.
 
@@ -150,6 +162,15 @@ before the volumetric limiter.
 
 Deliberately does NOT verify the MAC or consult any table: that ordering is the
 whole defence (ADR 0012, decision 9).
+
+```erlang
+1> asobi_dgram:peek(<<"not a datagram">>).
+{error,malformed}
+2> Prefix = asobi_dgram:prefix(#{opcode => hello_ok, conn_id => 7, path_tag => 9}).
+<<165,1,2,0,7,0,0,0,9,0,0,0,0,0,0,0>>
+3> asobi_dgram:peek(<<Prefix/binary, 0:64>>).
+{ok,#{conn_id => 7,opcode => hello_ok,path_tag => 9}}
+```
 """.
 -spec peek(binary()) -> {ok, prefix()} | {error, atom()}.
 peek(<<?MAGIC:8, ?VERSION:8, Op:8, Flags:8, ConnId:32/little, PathTag:64/little, _/binary>> = Bin) ->
@@ -181,6 +202,17 @@ Constant-time. The MAC covers every byte before it, so `conn_id`, `cseq`, the
 opcode and the body are all authenticated - which is what stops a captured
 `hello_confirm` being replayed from another handle, given `cseq` strictly
 advances.
+
+```erlang
+1> Frame = #{opcode => input, conn_id => 7, cseq => 1, body => <<"jump">>}.
+#{opcode => input,conn_id => 7,body => <<"jump">>,cseq => 1}
+2> Up = asobi_dgram:encode_uplink(Frame, <<"secret">>, 0), ok.
+ok
+3> asobi_dgram:verify(Up, <<"secret">>).
+ok
+4> asobi_dgram:verify(Up, <<"wrong">>).
+{error,bad_mac}
+```
 """.
 -spec verify(binary(), binary()) -> ok | {error, atom()}.
 verify(Bin, KUp) when byte_size(Bin) > ?MAC_BYTES ->
@@ -204,6 +236,13 @@ Decodes a verified uplink datagram.
 
 Call `peek/1` and `verify/2` first. This assumes both have passed and does no
 authentication of its own.
+
+```erlang
+1> Frame = #{opcode => input, conn_id => 7, cseq => 1, body => <<"jump">>}.
+#{opcode => input,conn_id => 7,body => <<"jump">>,cseq => 1}
+2> asobi_dgram:decode_uplink(asobi_dgram:encode_uplink(Frame, <<"secret">>, 0)).
+{ok,#{conn_id => 7,opcode => input,body => <<"jump">>,cseq => 1}}
+```
 """.
 -spec decode_uplink(binary()) -> {ok, uplink()} | {error, atom()}.
 decode_uplink(Bin) ->
@@ -293,6 +332,11 @@ Separate from the body because that is what preserves ADR 0001 through the
 fan-out: the sender writes `[Prefix, SharedBody]` as a two-element iovec, so the
 body is referenced once and never copied per subscriber. A function that returned
 one joined binary would quietly undo the encode-once discipline.
+
+```erlang
+1> asobi_dgram:prefix(#{opcode => pose, conn_id => 7, path_tag => 9}).
+<<165,1,7,0,7,0,0,0,9,0,0,0,0,0,0,0>>
+```
 """.
 -spec prefix(#{
     opcode := opcode(), conn_id := non_neg_integer(), path_tag := non_neg_integer()

@@ -19,6 +19,7 @@ Encoded with OTP's `json`, which is the only JSON this project uses.
 
 -export([format/2]).
 
+-doc "Formats one log event as a single line of JSON. The `logger` formatter callback.".
 -spec format(logger:log_event(), logger:formatter_config()) -> unicode:chardata().
 format(#{level := Level, msg := {report, Report}, meta := Meta}, _Config) when is_map(Report) ->
     line(maps:merge(meta_fields(Meta), Report#{level => Level}));

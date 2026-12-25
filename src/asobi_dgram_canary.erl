@@ -60,6 +60,7 @@ upstream fault restarting a healthy gateway is a worse outage than the fault.
     ready := boolean()
 }.
 
+-doc "Starts the canary, registered as `asobi_dgram_canary`. Started by `asobi_dgram_gw_sup`.".
 -spec start_link() -> gen_server:start_ret().
 start_link() ->
     gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
@@ -90,6 +91,7 @@ probe_now() ->
 
 %% --- gen_server ---
 
+-doc false.
 -spec init([]) -> {ok, state(), {continue, register}} | {stop, term()}.
 init([]) ->
     case socket:open(inet, dgram, udp) of
@@ -116,6 +118,7 @@ init([]) ->
             {stop, {canary_socket_failed, Reason}}
     end.
 
+-doc false.
 -spec handle_call(ready | probe, gen_server:from(), state()) -> {reply, term(), state()}.
 handle_call(ready, _From, #{ready := Ready} = State) ->
     {reply, Ready, State};
@@ -125,9 +128,11 @@ handle_call(probe, _From, State) ->
 handle_call(_Request, _From, State) ->
     {reply, {error, unknown_call}, State}.
 
+-doc false.
 -spec handle_cast(term(), state()) -> {noreply, state()}.
 handle_cast(_Msg, State) -> {noreply, State}.
 
+-doc false.
 -spec handle_info(term(), state()) -> {noreply, state()}.
 handle_info(probe, State) ->
     _ = erlang:send_after(?INTERVAL_MS, self(), probe),
@@ -136,6 +141,7 @@ handle_info(probe, State) ->
 handle_info(_Info, State) ->
     {noreply, State}.
 
+-doc false.
 -spec terminate(term(), state()) -> ok.
 terminate(_Reason, #{socket := undefined, conn_id := ConnId}) ->
     _ =
@@ -160,6 +166,7 @@ terminate(_Reason, #{socket := Socket, conn_id := ConnId}) ->
 %% Registering is a continue rather than part of init/1 so a table that is still
 %% starting does not deadlock the boot: this process is supervised alongside it,
 %% not under it.
+-doc false.
 -spec handle_continue(register, state()) -> {noreply, state()}.
 handle_continue(register, #{conn_id := ConnId, kup := KUp} = State) ->
     _ = asobi_dgram_table:register(#{

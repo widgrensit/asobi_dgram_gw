@@ -46,16 +46,21 @@ load-bearing and it is checked **before** the rebind path is entered.
 -export([sendable/2, expire/2]).
 -export_type([table/0, binding/0, handle/0]).
 
-%% Whatever the socket layer uses to address a reply. Opaque here on purpose:
-%% this module must never grow an opinion about what an address means.
+-doc """
+Whatever the socket layer uses to address a reply. Opaque here on purpose: this
+module must never grow an opinion about what an address means.
+""".
 -type handle() :: term().
 
-%% `registered` until the first challenge completes, `bound` from then on. A
-%% rebind in flight does NOT return a connection to `registered`: the downlink
-%% keeps going to the handle that already proved itself until the new one proves
-%% itself too, which is the difference between a hint and an authority.
+-doc """
+`registered` until the first challenge completes, `bound` from then on. A rebind
+in flight does NOT return a connection to `registered`: the downlink keeps going
+to the handle that already proved itself until the new one proves itself too,
+which is the difference between a hint and an authority.
+""".
 -type state() :: registered | bound.
 
+-doc "One connection's binding: its minted identity and key, its state, and the handles its downlink goes to.".
 -type binding() :: #{
     conn_id := non_neg_integer(),
     kup := binary(),
@@ -75,6 +80,7 @@ load-bearing and it is checked **before** the rebind path is entered.
     rebinds := [integer()]
 }.
 
+-doc "Every live binding, keyed by `conn_id`.".
 -opaque table() :: #{
     by_conn := #{non_neg_integer() => binding()},
     %% Handle -> conn_id, for teardown only. Populated exclusively by a completed
@@ -141,7 +147,14 @@ unregister(ConnId, #{by_conn := ByConn, by_handle := ByHandle} = T) ->
 -spec lookup(non_neg_integer(), table()) -> {ok, binding()} | error.
 lookup(ConnId, #{by_conn := ByConn}) -> maps:find(ConnId, ByConn).
 
--doc "How many bindings are live.".
+-doc """
+How many bindings are live.
+
+```erlang
+1> asobi_dgram_binding:size(asobi_dgram_binding:new()).
+0
+```
+""".
 -spec size(table()) -> non_neg_integer().
 size(#{by_conn := ByConn}) -> map_size(ByConn).
 

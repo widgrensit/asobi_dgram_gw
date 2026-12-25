@@ -21,7 +21,7 @@ would read them is not in the container.
 
 `asobi` depends on this application for the shared codec, so the engine loads it
 too. Starting the gateway's tree there would bind a UDP port on every engine, so
-`asobi_dgram_gw_sup:init/1` reads the role as well and the engine gets a
+`asobi_dgram_gw_sup`'s `init/1` reads the role as well and the engine gets a
 supervisor with no children. One application, two roles, and the release decides
 which one can happen.
 """.
@@ -30,6 +30,7 @@ which one can happen.
 
 -export([start/2, stop/1]).
 
+-doc false.
 -spec start(application:start_type(), term()) -> {ok, pid()} | {error, term()}.
 start(_StartType, _StartArgs) ->
     %% Before the supervisor reads the role, exactly as `asobi_app` does it: the
@@ -42,6 +43,7 @@ start(_StartType, _StartArgs) ->
         {error, _} = Err -> Err
     end.
 
+-doc false.
 -spec stop(term()) -> ok.
 stop(_State) ->
     ok.

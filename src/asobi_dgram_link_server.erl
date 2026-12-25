@@ -57,6 +57,7 @@ binding carries one.
     mismatch_logged_at := integer() | undefined
 }.
 
+-doc "Starts the link server, registered as `asobi_dgram_link_server`. It listens on loopback only.".
 -spec start_link() -> gen_server:start_ret().
 start_link() ->
     gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
@@ -90,6 +91,7 @@ send(Msg) ->
 
 %% --- gen_server ---
 
+-doc false.
 -spec init([]) -> {ok, state()} | {stop, term()}.
 init([]) ->
     Port = link_port(),
@@ -120,6 +122,7 @@ init([]) ->
 
 -type request() :: connected | {send, asobi_dgram_link:message()}.
 
+-doc false.
 -spec handle_call(request(), gen_server:from(), state()) -> {reply, term(), state()}.
 handle_call(connected, _From, #{peer := Peer} = State) ->
     {reply, Peer =/= undefined, State};
@@ -137,9 +140,11 @@ handle_call({send, Msg}, _From, #{peer := Peer} = State) ->
 handle_call(_Request, _From, State) ->
     {reply, {error, unknown_call}, State}.
 
+-doc false.
 -spec handle_cast(term(), state()) -> {noreply, state()}.
 handle_cast(_Msg, State) -> {noreply, State}.
 
+-doc false.
 -spec handle_info(term(), state()) -> {noreply, state()}.
 handle_info(accept, #{listen := Listen} = State) when Listen =/= undefined ->
     case gen_tcp:accept(Listen, 100) of
@@ -187,6 +192,7 @@ handle_info({auth_deadline, _Settled}, State) ->
 handle_info(_Info, State) ->
     {noreply, State}.
 
+-doc false.
 -spec terminate(term(), state()) -> ok.
 terminate(_Reason, #{listen := Listen, peer := Peer, pending := Pending}) ->
     _ = close(Peer),
